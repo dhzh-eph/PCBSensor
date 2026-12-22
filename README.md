@@ -15,6 +15,14 @@ In particular, I2C uses just two wires for data transfer between devices. These 
 
 Devices are also often designed as Master-Slave architecture, the Master often as a microcontroller like an ESP32 or an Arduino in this case. The slave is the peripheral devices, like temperature sensors or OLED displays that listen for their address and act accordingly. Slave devices each have unique addressing, so one master can control multiple peripheral devices. Data is also sent one bit after another, synchronized accordingly to the clock pulses by the master.
 
+https://docs.arduino.cc/learn/communication/wire/ <-- reference for I2C with Arduino
+https://www.youtube.com/watch?v=CAvawEcxoPU <-- video that explains I2C
+
+<img width="3840" height="2160" alt="image" src="https://github.com/user-attachments/assets/80423a2c-23f5-4528-898b-a0c1c4301c4e" /> general reference for order of data or commands sent. Here, it can be seen that the 7-bit address is sent first, with 1 marking the part in which reading/writing is to occur, 0 as to acknowledge the command, and the following is data sent along with each acknowledge. </br>
+
+<img width="1784" height="412" alt="image" src="https://github.com/user-attachments/assets/ca7d9fcb-4a0b-4301-a772-7b481a21cb87" /> <-- interior with bytes would look like this
+
+
 ## PCB Design
 Here is the image of the PCB on KiCad. 
 <img width="850" height="550" alt="image" src="https://github.com/user-attachments/assets/a9421447-65b7-452d-8884-12a277ccc24a" />
