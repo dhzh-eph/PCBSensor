@@ -18,7 +18,7 @@ Devices are also often designed as Master-Slave architecture, the Master often a
 https://docs.arduino.cc/learn/communication/wire/ <-- reference for I2C with Arduino
 https://www.youtube.com/watch?v=CAvawEcxoPU <-- video that explains I2C
 
-<img width="3840" height="2160" alt="image" src="https://github.com/user-attachments/assets/80423a2c-23f5-4528-898b-a0c1c4301c4e" /> general reference for order of data or commands sent. Here, it can be seen that the 7-bit address is sent first, with 1 marking the part in which reading/writing is to occur, 0 as to acknowledge the command, and the following is data sent along with each acknowledge. </br>
+<img width="3840" height="2160" alt="image" src="https://github.com/user-attachments/assets/80423a2c-23f5-4528-898b-a0c1c4301c4e" /> general reference for order of I2C protocol procedure. Here, it can be seen that the 7-bit address is sent first, followed with a 0 or 1 as write from controller to target or read from target to controller, followed with 0 as to acknowledge the address, and the following is data sent along with each acknowledge. </br>
 
 <img width="1784" height="412" alt="image" src="https://github.com/user-attachments/assets/ca7d9fcb-4a0b-4301-a772-7b481a21cb87" /> <-- interior with bytes would look like this
 
@@ -34,10 +34,7 @@ Using this as reference for Arduino Code https://lastminuteengineers.com/arduino
 
 One thing to note is that a data transfer USB cable is required. Regular DC USB's for charging phones and such do not work for arduino nano.
 
-sources <br/>
+extra sources <br/>
 https://www.youtube.com/@HTMWorkshop <-- PCB design <br/>
 https://www.youtube.com/watch?v=V5UvNVQsUsY <-- explanation for MAX30102 <br/>
 https://www.youtube.com/watch?v=8AvvRYcrOrE <-- explanation for SSD1306 <br/>
-
-good to know
-https://www.youtube.com/watch?v=ICXznCN3NOI <-- sources for I2C and SPI <br/>
