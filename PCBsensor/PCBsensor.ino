@@ -1,32 +1,42 @@
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
-#include "MAX30105.h"
+#include "MAX30105.h" // using MAX30102, works with the same library
 #include "heartRate.h"
 
 // ---- Display ----
 #define SCREEN_WIDTH   128
-#define SCREEN_HEIGHT  64          // change to 64 if your OLED is 128x64
+#define SCREEN_HEIGHT  64
 #define OLED_RESET     -1
 #define SCREEN_ADDRESS 0x3C        // try 0x3D if the display stays blank
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
-// ---- Pins from your schematic ----
+// ---- Pins from schematic ----
 const uint8_t BTN_SCREEN = 2;
 const uint8_t BTN_LED    = 3;
 const uint8_t BTN_RESET  = 4;
 const uint8_t LED_PIN    = 12;
-const bool BTN_ACTIVE_LOW = true;  // false if buttons connect to 5V
+const bool BTN_ACTIVE_LOW = true;
 
-// ---- Sensor ----
+// ---- Sensor / BPM ----
 MAX30105 particleSensor;
-const byte RATE_SIZE = 4;
+const byte RATE_SIZE = 5;          // median window (keep odd)
 byte rates[RATE_SIZE];
 byte rateSpot = 0;
-long lastBeat = 0;
+byte rateCount = 0;
+
 float bpm = 0;
 int bpmAvg = 0;
-long irValue = 0, redValue = 0;
+long irValue = 0, redValue = 0;    // <-- was missing
+bool haveLastBeat = false;
+bool fingerOn = false;
+
+unsigned long sampleCount = 0;     // +1 per FIFO sample
+unsigned long lastBeatSample = 0;
+unsigned long lastAccepted = 0;    // millis() of last accepted beat
+
+const unsigned int SAMPLE_MS  = 10; // 400 Hz / 4 avg = 100 Hz
+const unsigned int REFRACTORY = 30; // samples (300 ms) between beats
 
 // ---- UI state ----
 uint8_t screenMode = 0;            // 0 = BPM, 1 = raw, 2 = status
@@ -56,9 +66,21 @@ bool pressed(Button &b) {
   return false;
 }
 
+int medianRate() {
+  byte tmp[RATE_SIZE];             // <-- fixed capitalization
+  for (byte i = 0; i < rateCount; i++) tmp[i] = rates[i];
+  for (byte i = 1; i < rateCount; i++) {   // insertion sort
+    byte k = tmp[i]; int j = i - 1;
+    while (j >= 0 && tmp[j] > k) { tmp[j + 1] = tmp[j]; j--; }
+    tmp[j + 1] = k;
+  }
+  return tmp[rateCount / 2];
+}
+
 void resetBpm() {
-  for (byte i = 0; i < RATE_SIZE; i++) rates[i] = 0;
-  rateSpot = 0; bpmAvg = 0; bpm = 0;
+  rateSpot = 0; rateCount = 0;
+  bpmAvg = 0; bpm = 0;
+  haveLastBeat = false;
 }
 
 void setup() {
@@ -87,35 +109,55 @@ void setup() {
     display.display();
     for (;;);
   }
-  particleSensor.setup();
-  particleSensor.setPulseAmplitudeRed(0x0A);
-  particleSensor.setPulseAmplitudeGreen(0);
+  // brightness, sampleAverage, ledMode, sampleRate, pulseWidth, adcRange
+  particleSensor.setup(0x1F, 4, 2, 400, 411, 4096);
 }
 
 void loop() {
-  // 1. Read sensor (poll every pass: INT pin isn't connected)
-  irValue  = particleSensor.getIR();
-  redValue = particleSensor.getRed();
-  Serial.println(irValue);
-  
-  bool fingerOn = irValue > 50000;
-  if (fingerOn && checkForBeat(irValue)) {
-    long delta = millis() - lastBeat;
-    lastBeat = millis();
-    bpm = 60 / (delta / 1000.0);
-    if (bpm > 20 && bpm < 255) {
-      rates[rateSpot++] = (byte)bpm;
-      rateSpot %= RATE_SIZE;
-      int sum = 0;
-      for (byte i = 0; i < RATE_SIZE; i++) sum += rates[i];
-      bpmAvg = sum / RATE_SIZE;
+  // 1. Read sensor: process every new sample exactly once
+  particleSensor.check();
+  while (particleSensor.available()) {
+    irValue  = particleSensor.getFIFOIR();
+    redValue = particleSensor.getFIFORed();
+    particleSensor.nextSample();
+    sampleCount++;
+
+    fingerOn = irValue > 50000;
+    if (!fingerOn) {
+      if (bpmAvg != 0 || haveLastBeat) resetBpm();
+      continue;
     }
-    if (ledEnabled) {              // blink LED on each beat
-      digitalWrite(LED_PIN, HIGH);
-      ledOffAt = millis() + 60;
+
+    if (checkForBeat(irValue)) {
+      if (!haveLastBeat) {
+        lastBeatSample = sampleCount;
+        haveLastBeat = true;
+      } else if (sampleCount - lastBeatSample >= REFRACTORY) {
+        unsigned long ms = (sampleCount - lastBeatSample) * SAMPLE_MS;
+        lastBeatSample = sampleCount;
+        float rate = 60000.0 / ms;
+
+        if (rate >= 40 && rate <= 180) {
+          bpm = rate;
+          rates[rateSpot] = (byte)rate;
+          rateSpot = (rateSpot + 1) % RATE_SIZE;
+          if (rateCount < RATE_SIZE) rateCount++;
+          if (rateCount >= 3) bpmAvg = medianRate();
+          lastAccepted = millis();
+        }
+
+        if (ledEnabled) {
+          digitalWrite(LED_PIN, HIGH);
+          ledOffAt = millis() + 60;
+        }
+      }
     }
-  }
+  }                                 // end of while (available)
+
   if (digitalRead(LED_PIN) && millis() > ledOffAt) digitalWrite(LED_PIN, LOW);
+
+  // No accepted beat for 4 s: clear the stale reading
+  if (bpmAvg != 0 && millis() - lastAccepted > 4000) resetBpm();
 
   // 2. Buttons
   if (pressed(btns[0])) screenMode = (screenMode + 1) % 3;
